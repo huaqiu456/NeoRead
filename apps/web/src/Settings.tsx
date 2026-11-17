@@ -76,7 +76,7 @@ import { openExternalLink } from "./reading-links";
 import { AgentDeck, type DeckItem } from "./AgentDeck";
 import { recentAgentCalls } from "./agentUsage";
 // Checks run automatically for this many API models; the rest on demand.
-const agentConnections = ["codex", "claude", "kimi", "api"];
+const agentConnections = ["codex", "claude", "kimi", "opencode", "api"];
 const autoAPIChecks = 12;
 const resetHint = (value?: string) =>
   value
@@ -700,6 +700,11 @@ export function Settings({
   const installed = (name: string) =>
     !!providers.find((p) => p.id === name)?.installed;
   const openPiConfig = (name: string) => {
+    // OpenCode uses its own CLI login, not the Pi OAuth connection panel.
+    if (name === "opencode") {
+      toast.info("请在终端运行 `opencode auth login` 完成登录，然后重新检测。");
+      return;
+    }
     setDeckOpen(true);
     setAPIDetails(false);
     setPiDetails(name);

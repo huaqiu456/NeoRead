@@ -77,7 +77,7 @@ Codex 文档会话保留持久 thread，并在同一 turn 内读取和回答。A
 | 项目             | 本轮固定约定                                                                                                                                                                                    |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 接口与认证       | `POST /api/documents/{documentId}/chat`；NeoRead 会话 Bearer token；JSON 请求。不是 Agent API Key。                                                                                              |
-| 必填请求字段     | `provider: "codex" \| "claude" \| "kimi" \| "api"`、`prompt: string`、`context: string`；context 可为空。                                                                                       |
+| 必填请求字段     | `provider: "codex" \| "claude" \| "kimi" \| "opencode" \| "api"`、`prompt: string`、`context: string`；context 可为空。                                                                                       |
 | 可选请求字段     | `references: SourceReference[]`、`attachments: string[]`，省略等价于空数组；附件是当前文档块 ID。不新增 connectionId 或客户端模型/认证字段。                                                    |
 | 事件与 JSON data | `status {status:"reading"\|"reading-image"}`、`delta {text:string}`、`fallback {message:string}`、`error {error:string}`、`done {ok:true}`。仍使用独立 SSE event 行，不另包 type/payload 外壳。 |
 | 正文             | delta 仅为新增原始文本，保留空格/换行；按到达顺序追加。不是累计全文、HTML 或 AST，不携带推理/工具/日志。                                                                                        |
@@ -110,7 +110,7 @@ Content-Type: application/json
 import type { SourceReference } from "@neoread/core";
 
 type ChatRequest = {
-  provider: "codex" | "claude" | "kimi" | "api";
+  provider: "codex" | "claude" | "kimi" | "opencode" | "api";
   prompt: string;
   context: string;
   references?: SourceReference[];
@@ -227,6 +227,7 @@ data: {"ok":true}
 | `codex`  | `codex app-server` 的 `item/agentMessage/delta`                                                    | `delta {text}`                     |
 | `claude` | Claude Code `stream-json` 的 `content_block_delta / text_delta`，启用 `--include-partial-messages` | `delta {text}`                     |
 | `kimi`   | Kimi Code ACP 的 `session/update / agent_message_chunk`                                            | `delta {text}`                     |
+| `opencode` | OpenCode CLI ACP 的 `session/update / agent_message_chunk`；独立适配器，不经过 Pi OAuth 连接      | `delta {text}`                     |
 | `api`    | Chat Completions SSE 中 choice 0 的 `delta.content`；`reasoning_content` 走独立思考通道            | `delta {text}`、`reasoning {text}` |
 
 前端无需解析上述 CLI 协议，也无需为不同 Agent 编写 SSE 分支。纯文字及带图片请求都使用相同事件结构。Codex 的完整消息事件仅用于补齐未发送后缀与一致性校验，不会重复发送已有内容。
