@@ -14,6 +14,10 @@ func TestMain(m *testing.M) {
 		runMissingPageCorpusProcess()
 		os.Exit(0)
 	}
+	if os.Getenv("NEOREAD_OPENCODE_HELPER") == "1" {
+		runOpenCodeHelper()
+		os.Exit(0)
+	}
 	if node, err := exec.LookPath("node"); err == nil {
 		// Go-only suites never request a Pi worker and can run without pnpm install.
 		buildWorker := sync.OnceValues(func() (string, error) {

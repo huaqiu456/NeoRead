@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os/exec"
 	"image"
 	"image/color"
 	"image/png"
@@ -110,7 +111,7 @@ type AIResult struct {
 
 func validAgent(p string) bool {
 	_, ok := piProviders[p]
-	return p == "api" || ok
+	return p == "api" || p == "opencode" || ok
 }
 func (s *Server) aiConfig() AIConfig {
 	s.configMu.Lock()
@@ -206,6 +207,10 @@ func configPrint(c AIConfig, p string) string {
 	} else if p == "api" {
 		// Checked per model, never as a whole.
 		return ""
+	} else if p == "opencode" {
+		// Opaque CLI identity: the executable path plus the selected model.
+		path, _ := exec.LookPath("opencode")
+		value = []string{"opencode", path, c.Models[p], c.VisionModels[p]}
 	} else {
 		// A built-in agent's result belongs to its login, not the selected
 		// model: switching models must not invalidate it.
