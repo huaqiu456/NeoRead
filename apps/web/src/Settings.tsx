@@ -1,5 +1,6 @@
 import { t, locale } from "./i18n";
 import { PiConnectionPanel } from "./PiConnectionPanel";
+import { OpenCodeConnectionPanel } from "./OpenCodeConnectionPanel";
 import { loadModelCatalog } from "./model-catalog";
 import { useLocalQuota, type LocalQuota } from "./useLocalQuota";
 import { Switch } from "@neoread/ui/components/switch";
@@ -600,6 +601,8 @@ export function Settings({
     }
     if (loading) return t("正在检测，请稍候");
     if (!installed) return t("请先连接");
+    if (name === "opencode" && !providerReady(name, "text"))
+      return t("请先完成 OpenCode 登录和文本检测");
     return "";
   };
   // Read by the first-run tour to point at an agent that works.
@@ -700,11 +703,6 @@ export function Settings({
   const installed = (name: string) =>
     !!providers.find((p) => p.id === name)?.installed;
   const openPiConfig = (name: string) => {
-    // OpenCode uses its own CLI login, not the Pi OAuth connection panel.
-    if (name === "opencode") {
-      toast.info("请在终端运行 `opencode auth login` 完成登录，然后重新检测。");
-      return;
-    }
     setDeckOpen(true);
     setAPIDetails(false);
     setPiDetails(name);
@@ -1086,7 +1084,19 @@ export function Settings({
                   open={deckOpen}
                   onOpenChange={setDeckOpen}
                   panel={
-                    piDetails ? (
+                    piDetails === "opencode" ? (
+                      <OpenCodeConnectionPanel
+                        installed={installed("opencode")}
+                        connected={providerReady("opencode", "text")}
+                        checking={loading || testing.has("opencode")}
+                        error={
+                          errors["opencode:text"] ||
+                          config?.capabilities.opencode?.error
+                        }
+                        onBack={() => setPiDetails(null)}
+                        onCheck={() => void refresh(true)}
+                      />
+                    ) : piDetails ? (
                       <PiConnectionPanel
                         key={piDetails}
                         provider={piDetails}

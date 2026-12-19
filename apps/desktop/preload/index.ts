@@ -144,6 +144,7 @@ contextBridge.exposeInMainWorld("neoreadDesktop", {
     proxyRequest("neoread:paper-attachment-open", documentId, attachmentId),
   openExternal: (url: string) =>
     ipcRenderer.invoke("neoread:open-external", url),
+  openOpenCodeLogin: () => ipcRenderer.invoke("neoread:opencode-login"),
   onOpenLink: (callback: (target: unknown) => void) => {
     const listener = (_event: unknown, target: unknown) => callback(target);
     ipcRenderer.on("neoread:open-link", listener);

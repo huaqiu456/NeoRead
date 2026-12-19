@@ -74,6 +74,7 @@ interface Window {
       attachmentId: string,
     ) => Promise<"opened" | "unsupported">;
     openExternal: (url: string) => Promise<void>;
+    openOpenCodeLogin?: () => Promise<void>;
     focusWindow?: () => Promise<void>;
     setCitationVisible?: (visible: boolean) => Promise<void>;
     setCitationSize?: (width: number, height: number) => Promise<void>;

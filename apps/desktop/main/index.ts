@@ -1515,6 +1515,79 @@ app
       }
       window.focus();
     });
+    ipcMain.handle("neoread:opencode-login", async (event) => {
+      if (
+        event.sender !== window?.webContents ||
+        event.senderFrame !== window.webContents.mainFrame
+      )
+        throw new Error("Invalid sender");
+      const started = Date.now();
+      try {
+        await new Promise<void>((resolve, reject) => {
+          if (process.platform === "win32") {
+            const terminal = spawn(
+              "cmd.exe",
+              [
+                "/d",
+                "/c",
+                "start",
+                '""',
+                "cmd.exe",
+                "/d",
+                "/k",
+                "opencode",
+                "auth",
+                "login",
+              ],
+              {
+                cwd: homedir(),
+                windowsVerbatimArguments: true,
+                windowsHide: true,
+                stdio: "ignore",
+              },
+            );
+            terminal.once("error", reject);
+            terminal.once("exit", (code) =>
+              code === 0
+                ? resolve()
+                : reject(new Error("Terminal unavailable")),
+            );
+          } else if (process.platform === "darwin") {
+            const terminal = spawn(
+              "/usr/bin/osascript",
+              [
+                "-e",
+                'tell application "Terminal" to do script "opencode auth login"',
+                "-e",
+                'tell application "Terminal" to activate',
+              ],
+              { stdio: "ignore" },
+            );
+            terminal.once("error", reject);
+            terminal.once("exit", (code) =>
+              code === 0
+                ? resolve()
+                : reject(new Error("Terminal unavailable")),
+            );
+          } else {
+            reject(new Error("Terminal unavailable"));
+          }
+        });
+        diagnostics?.logs.record("desktop", {
+          level: "info",
+          event: "agent.opencode.login_terminal",
+          durationMs: Date.now() - started,
+        });
+      } catch {
+        diagnostics?.logs.record("desktop", {
+          level: "error",
+          event: "agent.opencode.login_terminal",
+          durationMs: Date.now() - started,
+          errorCode: "terminal_unavailable",
+        });
+        throw new Error("Unable to open OpenCode login terminal");
+      }
+    });
     ipcMain.handle("neoread:open-external", async (event, url: unknown) => {
       if (
         event.sender !== window?.webContents ||
