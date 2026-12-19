@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +27,34 @@ import (
 type opencodeAdapter struct {
 	root  string
 	model string
+}
+
+// npm/pnpm on Windows can expose OpenCode only through a command shim.
+// Prefer the native executable when it is installed beside that shim.
+func openCodePath() (string, error) {
+	path, err := exec.LookPath("opencode")
+	if err != nil || runtime.GOOS != "windows" {
+		return path, err
+	}
+	if strings.EqualFold(filepath.Ext(path), ".cmd") {
+		native := filepath.Join(filepath.Dir(path), "node_modules", "@opencode", "cli", "bin", "opencode.exe")
+		if info, err := os.Stat(native); err == nil && !info.IsDir() {
+			return native, nil
+		}
+	}
+	return path, nil
+}
+
+// The only arguments passed here are NeoRead's fixed ACP and models commands.
+func openCodeCommand(ctx context.Context, action string) *exec.Cmd {
+	path, err := openCodePath()
+	if err != nil {
+		return runtimeenv.CommandContext(ctx, "opencode", action)
+	}
+	if runtime.GOOS == "windows" && (strings.EqualFold(filepath.Ext(path), ".cmd") || strings.EqualFold(filepath.Ext(path), ".bat")) {
+		return runtimeenv.CommandContext(ctx, "cmd.exe", "/d", "/c", filepath.Base(path), action)
+	}
+	return runtimeenv.CommandContext(ctx, path, action)
 }
 
 type opencodeRPC struct {
@@ -58,7 +87,7 @@ func (a opencodeAdapter) Stream(ctx context.Context, req GenerateRequest, emit f
 	defer os.RemoveAll(work)
 
 	child, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	cmd := runtimeenv.CommandContext(child, "opencode", "acp")
+	cmd := openCodeCommand(child, "acp")
 	cmd.Dir = work
 	cmd.Stderr = io.Discard
 	cmd.WaitDelay = 3 * time.Second
@@ -151,7 +180,14 @@ func (a opencodeAdapter) Stream(ctx context.Context, req GenerateRequest, emit f
 			}
 			if string(msg.ID) == fmt.Sprint(id) {
 				if len(msg.Error) > 0 && string(msg.Error) != "null" {
-					return nil, errors.New("OpenCode 请求失败，请检查登录、网络、模型或额度")
+					var rpcError struct {
+						Code    int    `json:"code"`
+						Message string `json:"message"`
+					}
+					if json.Unmarshal(msg.Error, &rpcError) == nil && (rpcError.Code == -32000 || strings.EqualFold(rpcError.Message, "auth_required")) {
+						return nil, generationError(ErrorAuthentication, "请运行 opencode auth login 完成登录，再重新检测")
+					}
+					return nil, generationError(ErrorUpstream, "OpenCode 请求失败，请检查登录、网络、模型或额度")
 				}
 				return msg.Result, nil
 			}
@@ -248,7 +284,7 @@ func discoverOpenCodeModels(ctx context.Context, root string) ([]AgentModel, err
 	defer os.RemoveAll(work)
 	child, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	cmd := runtimeenv.CommandContext(child, "opencode", "models")
+	cmd := openCodeCommand(child, "models")
 	cmd.Dir, cmd.Stderr = work, io.Discard
 	output, err := cmd.Output()
 	if err != nil {

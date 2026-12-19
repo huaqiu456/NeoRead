@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os/exec"
 	"image"
 	"image/color"
 	"image/png"
@@ -209,8 +208,8 @@ func configPrint(c AIConfig, p string) string {
 		return ""
 	} else if p == "opencode" {
 		// Opaque CLI identity: the executable path plus the selected model.
-		path, _ := exec.LookPath("opencode")
-		value = []string{"opencode", path, c.Models[p], c.VisionModels[p]}
+		path, _ := openCodePath()
+		value = []string{"opencode-acp", path, c.Models[p], c.VisionModels[p]}
 	} else {
 		// A built-in agent's result belongs to its login, not the selected
 		// model: switching models must not invalidate it.
@@ -248,7 +247,7 @@ func publicConfig(c AIConfig) AIConfig {
 		if _, retired := retiredAPIProviders[provider]; retired || provider == retiredKimiCodeKey {
 			continue
 		}
-		if _, native := piProviders[provider]; native && capability.Fingerprint != configPrint(c, provider) {
+		if _, native := piProviders[provider]; (native || provider == "opencode") && capability.Fingerprint != configPrint(c, provider) {
 			continue
 		}
 		capabilities[provider] = capability
@@ -598,6 +597,9 @@ func (s *Server) probeConnection(parent context.Context, c AIConfig, p string, i
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	var adapter Adapter = piProviderAdapter{s, p, c, taskChat}
+	if p == "opencode" {
+		adapter = opencodeAdapter{s.Store.Root, c.Models[p]}
+	}
 	if model, ok := strings.CutPrefix(p, "api:"); ok {
 		// Exercise the same parameter builder as generation, including the
 		// saved effort. A successful probe establishes acceptance, not efficacy.
@@ -641,7 +643,15 @@ func (s *Server) probeConnection(parent context.Context, c AIConfig, p string, i
 			})
 		}
 	}
+	started := time.Now()
 	result, err := stream(ctx, GenerateRequest{Input: in}, nil)
+	if p == "opencode" {
+		level, code := slog.LevelInfo, ErrorKind("")
+		if err != nil {
+			level, code = slog.LevelError, errorKind(err)
+		}
+		s.diagnosticEvent(level, "agent.opencode.probe", "requestId", requestID(ctx), "vision", len(in.images()) > 0, "durationMs", time.Since(started).Milliseconds(), "errorCode", string(code))
+	}
 	if ctx.Err() == context.DeadlineExceeded {
 		if strings.HasPrefix(p, "api:") {
 			return "", firstOutput, fmt.Errorf("检测超时（%g 秒），请检查网络或增加检测等待上限后重试", timeout.Seconds())

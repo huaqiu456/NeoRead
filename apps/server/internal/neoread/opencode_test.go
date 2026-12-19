@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 )
 
 // runOpenCodeHelper makes the test binary act as the `opencode` CLI: with
@@ -40,7 +41,7 @@ func runOpenCodeHelper() {
 		switch msg.Method {
 		case "initialize":
 			_ = out.Encode(map[string]any{"id": msg.ID, "result": map[string]any{
-				"protocolVersion": 1,
+				"protocolVersion":   1,
 				"agentCapabilities": map[string]any{"promptCapabilities": map[string]bool{"image": true}},
 			}})
 		case "session/new":
@@ -50,6 +51,10 @@ func runOpenCodeHelper() {
 		case "session/set_config_option":
 			respond(map[string]any{})
 		case "session/prompt":
+			if mode == "auth-required" {
+				_ = out.Encode(map[string]any{"id": msg.ID, "error": map[string]any{"code": -32000, "message": "auth_required"}})
+				return
+			}
 			answerPart("agent_thought_chunk", "private")
 			answerPart("agent_message_chunk", "你好")
 			if mode == "fail-after" {
@@ -113,6 +118,24 @@ func TestOpenCodeStreaming(t *testing.T) {
 	}
 	if res.Text != "你好，世界" || len(parts) != 2 {
 		t.Fatalf("unexpected result %q parts %q", res.Text, parts)
+	}
+}
+
+func TestOpenCodeCapabilityProbe(t *testing.T) {
+	fakeOpenCode(t, "")
+	s := testServer(t)
+	capability, err := s.probeCapability(t.Context(), "opencode", "text", time.Second*15, time.Second*15)
+	if err != nil || !capability.Text {
+		t.Fatalf("OpenCode text probe failed: %+v, %v", capability, err)
+	}
+}
+
+func TestOpenCodeAuthenticationRequired(t *testing.T) {
+	fakeOpenCode(t, "auth-required")
+	adapter := opencodeAdapter{root: testServerRoot(t)}
+	_, err := adapter.Stream(t.Context(), GenerateRequest{Input: AIInput{Prompt: "test"}}, nil)
+	if err == nil || errorKind(err) != ErrorAuthentication {
+		t.Fatalf("expected authentication error, got %v", err)
 	}
 }
 

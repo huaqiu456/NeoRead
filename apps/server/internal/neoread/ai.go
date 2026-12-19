@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"mime/multipart"
 	"net/http"
-	"os/exec"
 	"regexp"
 	"strings"
 )
@@ -29,19 +28,19 @@ func (s *Server) providers(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, Provider{ID: name, AuthMethod: "oauth", Installed: connected, Authenticated: connected, Status: status})
 	}
-	respond(w, 200, append(out, openCodeProvider(), apiProvider(config.API)))
+	respond(w, 200, append(out, openCodeProvider(config), apiProvider(config.API)))
 }
 
 // OpenCode uses its own CLI login; NeoRead only checks that the CLI exists.
 // Capability probes decide whether the account is actually usable.
-func openCodeProvider() Provider {
-	_, err := exec.LookPath("opencode")
+func openCodeProvider(config AIConfig) Provider {
+	_, err := openCodePath()
 	installed := err == nil
 	status := "未安装"
 	if installed {
 		status = "请测试可用性"
 	}
-	return Provider{ID: "opencode", Installed: installed, Authenticated: installed, Status: status}
+	return Provider{ID: "opencode", Installed: installed, Authenticated: installed && capable(config, "opencode", false), Status: status}
 }
 
 // The API agent has nothing to install; a saved endpoint counts as installed
