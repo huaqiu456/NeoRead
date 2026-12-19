@@ -602,7 +602,7 @@ export function Settings({
     if (loading) return t("正在检测，请稍候");
     if (!installed) return t("请先连接");
     if (name === "opencode" && !providerReady(name, "text"))
-      return t("请先完成 OpenCode 登录和文本检测");
+      return t("请先配置 OpenCode 并通过文本检测");
     return "";
   };
   // Read by the first-run tour to point at an agent that works.
@@ -1086,8 +1086,14 @@ export function Settings({
                   panel={
                     piDetails === "opencode" ? (
                       <OpenCodeConnectionPanel
-                        installed={installed("opencode")}
+                        provider={providers.find((p) => p.id === "opencode")}
                         connected={providerReady("opencode", "text")}
+                        onProvider={(updated) =>
+                          setProviders((current) => [
+                            ...current.filter((p) => p.id !== "opencode"),
+                            updated,
+                          ])
+                        }
                         checking={loading || testing.has("opencode")}
                         error={
                           errors["opencode:text"] ||

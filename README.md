@@ -56,7 +56,7 @@ AI 在这里是辅助理解原文的工具，而不是替代原文的捷径。�
 - **结合原文与跨库检索**：支持选区翻译与解释、多选区联合提问、当前章节或页面总结，以及可选的[联网搜索](docs/web-search.md)；使用支持工具调用的模型时，Agent 可跨书库与文库检索并读取其他书籍、文献的原文、已有译文、批注及文本附件，也能在对话中直接导入本地文件或在线文献链接。
 - **多会话、技能与 Work 模式**：右侧面板支持多会话并行提问，输入 `/` 可快速调用常用提问模板，或挂载、新建本地技能（`SKILL.md`）；切到 **[Work 模式](docs/side-chat-sessions.md)** 后，可绑定本机工作文件夹并设置「仅可查看」「工作区内修改」或「完全权限」，支持加载项目扩展与 MCP 服务，边读边处理本地项目文件。
 - **自有账号与多协议 API**：可在设置中登录自己的 ChatGPT、Claude 或 Kimi Code 账号（支持复制授权链接到常用浏览器登录），也可填入 OpenAI（Chat Completions / Responses）、Anthropic Messages、Google Gemini 等接口密钥（详见 [API 厂商适配](docs/api-provider-compatibility.md)）；问答与翻译可分别选择模型和思考强度。
-- **通过 OpenCode CLI 接入**。先在本机安装 OpenCode，然后在「设置 → Agent」的 OpenCode 配置页点击「打开终端登录」（或运行 `opencode auth login`），选择模型服务并完成授权。返回设置页点击「重新检测」验证文字与图片能力。NeoRead 通过 ACP 调用你自己的 OpenCode CLI，沿用其账户、额度与模型配置；不读取或复制 CLI 凭据，也不实现 OAuth。OpenCode 在私有临时目录中运行，工具与权限请求一律拒绝。
+- **通过 OpenCode 接入**。在「设置 → Agent → OpenCode」选择 CLI（ACP）或原生 API Key。CLI 模式支持手动运行 `npm install -g @opencode/cli` 或点击「通过 npm 安装」，再打开终端登录；沿用 OpenCode 自己的账户与模型配置。原生模式使用内置 Pi SDK，选择 OpenCode Go 或 Zen 并输入 Console 的 API Key，无需安装 CLI，可使用对应服务的付费模型。两种方式的凭据各自保存。
 - **透明的外发边界**：PDF 导入默认只做本地解析，点击翻译或开启自动翻译后才发送正文、图题及待转换的公式与表格图片（普通插图默认不发）；EPUB 仅在点击翻译时发送当前章节；提问时只附带所选片段、按需检索到的上下文与近期对话；Work 模式仅在显式开启后按所选权限访问指定目录。
 
 | AI 回答引用 | Agent 设置 |

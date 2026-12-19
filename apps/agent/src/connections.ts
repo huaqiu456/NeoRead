@@ -5,10 +5,12 @@ import {
 } from "@earendil-works/pi-ai";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { kimiCodingProvider } from "@earendil-works/pi-ai/providers/kimi-coding";
+import { opencodeProvider } from "@earendil-works/pi-ai/providers/opencode";
+import { opencodeGoProvider } from "@earendil-works/pi-ai/providers/opencode-go";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 
 export interface PiConnection {
-  provider: "openai" | "anthropic" | "kimi-coding";
+  provider: "openai" | "anthropic" | "kimi-coding" | "opencode" | "opencode-go";
   authPath: string;
 }
 
@@ -16,12 +18,29 @@ const providers = {
   openai: openaiProvider,
   anthropic: anthropicProvider,
   "kimi-coding": kimiCodingProvider,
+  opencode: opencodeProvider,
+  "opencode-go": opencodeGoProvider,
 };
+
+export function isOpenCodeConnection(connection?: PiConnection) {
+  return (
+    connection?.provider === "opencode" ||
+    connection?.provider === "opencode-go"
+  );
+}
+
+export function connectionCredentialType(connection: PiConnection) {
+  return isOpenCodeConnection(connection) ? "api_key" : "oauth";
+}
 
 export function connectionProvider(connection: PiConnection): Provider {
   const factory = providers[connection.provider];
   if (!factory) throw new Error("不支持的 Pi 连接");
   const provider: Provider = factory();
+  if (isOpenCodeConnection(connection)) {
+    if (!provider.auth.apiKey) throw new Error("不支持的认证方式");
+    return { ...provider, auth: { apiKey: provider.auth.apiKey } };
+  }
   if (!provider.auth.oauth) throw new Error("不支持的认证方式");
   return { ...provider, auth: { oauth: provider.auth.oauth } };
 }
@@ -60,18 +79,34 @@ export async function loginConnection(
   connection: PiConnection,
   deviceId: string,
   interaction: AuthInteraction & { signal: AbortSignal },
+  key?: string,
 ) {
   const { runtime, provider } = await connectionRuntime(
     connection,
     interaction.signal,
   );
-  await runtime.login(provider.id, "oauth", interaction, {
+  const credentialType = connectionCredentialType(connection);
+  const loginInteraction =
+    credentialType === "api_key"
+      ? {
+          ...interaction,
+          prompt: async (prompt: Parameters<AuthInteraction["prompt"]>[0]) => {
+            if (prompt.type !== "secret" || !key)
+              throw new Error("缺少 OpenCode API Key");
+            return key;
+          },
+        }
+      : interaction;
+  await runtime.login(provider.id, credentialType, loginInteraction, {
     agentName: "NeoRead",
     getDeviceId: () => deviceId,
   });
   const { readStoredCredential } =
     await import("@earendil-works/pi-coding-agent");
-  if (readStoredCredential(provider.id, connection.authPath)?.type !== "oauth")
+  if (
+    readStoredCredential(provider.id, connection.authPath)?.type !==
+    credentialType
+  )
     throw new Error("无法保存本地凭据");
 }
 
@@ -80,7 +115,14 @@ export async function connectionModels(
   signal: AbortSignal,
 ) {
   const { runtime, provider } = await connectionRuntime(connection, signal);
-  const models = runtime.getModels(provider.id);
+  const models = runtime
+    .getModels(provider.id)
+    .filter(
+      (model) =>
+        !isOpenCodeConnection(connection) ||
+        model.cost.input > 0 ||
+        model.cost.output > 0,
+    );
   let names: Map<string, string> | undefined;
   if (connection.provider === "openai") {
     const auth = await runtime.getAuth(provider.id, { signal });
@@ -106,6 +148,7 @@ export async function connectionModels(
     return {
       id,
       name: names?.get(id) || model?.name || id,
+      api: model?.api,
       contextWindow: model?.contextWindow,
       maxOutputTokens: model?.maxTokens,
       supportedEfforts: model?.reasoning ? ["low", "medium", "high"] : [],

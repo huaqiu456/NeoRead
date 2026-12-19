@@ -3652,7 +3652,7 @@
             ],
           "post":
             {
-              "description": "Connect a built-in Pi provider with browser authorization or a device code. The NDJSON stream emits auth_url, device_code, progress (authorizing or exchanging), complete or error. Browser callbacks are handled by the SDK; complete confirms credentials were saved and activated. Failed upstream requests include optional upstreamStatus (HTTP 400-599) and upstreamErrorBody (the full response text) on the terminal error event.",
+              "description": "Connect a built-in Pi provider with browser authorization, a device code, or an API key for OpenCode native mode. The NDJSON stream emits auth_url, device_code, progress (authorizing or exchanging), complete or error. Browser callbacks are handled by the SDK; complete confirms credentials were saved and activated. Failed upstream requests include optional upstreamStatus (HTTP 400-599) and upstreamErrorBody (the full response text) on the terminal error event.",
               "requestBody":
                 {
                   "required": true,
@@ -3664,6 +3664,7 @@
                             {
                               "type": "object",
                               "additionalProperties": false,
+                              "properties": { "key": { "type": "string" }, "plan": { "type": "string", "enum": ["go", "zen"] } },
                             },
                         },
                     },
@@ -3714,6 +3715,19 @@
                 },
             },
         },
+      "/api/ai/opencode/mode": {
+        "put": {
+          "summary": "Select local OpenCode CLI or native Pi SDK",
+          "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["mode"], "properties": { "mode": { "type": "string", "enum": ["cli", "native"] } } } } } },
+          "responses": { "200": { "description": "Mode saved", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Provider" } } } }, "default": { "description": "Error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } } }
+        }
+      },
+      "/api/ai/opencode/install": {
+        "post": {
+          "summary": "Install the official OpenCode CLI using npm on this machine",
+          "responses": { "200": { "description": "CLI installed", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Provider" } } } }, "default": { "description": "Installation failure reason", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } } }
+        }
+      },
       "/api/ai/models":
         {
           "get":
@@ -9690,7 +9704,11 @@
                       "description": "Whether the connection is configured.",
                     },
                   "authMethod":
-                    { "type": "string", "enum": ["oauth"] },
+                    { "type": "string", "enum": ["oauth", "api_key"] },
+                  "openCodeMode": { "type": "string", "enum": ["cli", "native"] },
+                  "openCodePlan": { "type": "string", "enum": ["go", "zen"] },
+                  "cliInstalled": { "type": "boolean" },
+                  "nativeConnected": { "type": "boolean" },
                   "authenticated": { "type": "boolean" },
                   "status": { "type": "string" },
                 },

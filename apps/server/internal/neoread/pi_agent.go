@@ -48,6 +48,7 @@ type piRequest struct {
 }
 type piCatalogModel struct {
 	AgentModel
+	API     string   `json:"api,omitempty"`
 	Efforts []string `json:"supportedEfforts"`
 }
 
@@ -1111,6 +1112,13 @@ func newPiRequest(c APIConnection, req completionRequest) (piRequest, string, in
 	request.Model = map[string]any{"id": modelID, "name": req.Model, "api": api, "provider": "neoread-api", "baseUrl": endpoint.Base, "reasoning": false, "input": []string{"text", "image"}, "contextWindow": window, "maxTokens": min(8192, window/4), "cost": map[string]int{"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}, "compat": map[string]any{"supportsStore": false, "supportsDeveloperRole": false, "supportsReasoningEffort": false, "maxTokensField": "max_tokens"}}
 	if c.pi != nil {
 		request.Model["provider"] = c.pi.Provider
+		if c.pi.Provider == "opencode" || c.pi.Provider == "opencode-go" {
+			request.Payload = nil // Let the native Pi provider apply its model's parameters.
+			request.Effort = req.Effort
+			if request.Effort == "" {
+				request.Effort = "off"
+			}
+		}
 	}
 	if api == "anthropic-messages" || api == "google-generative-ai" {
 		delete(request.Model, "compat")

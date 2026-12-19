@@ -4,7 +4,13 @@ import type { FileEntry } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 
 const PiConnection = z.strictObject({
-  provider: z.enum(["openai", "anthropic", "kimi-coding"]),
+  provider: z.enum([
+    "openai",
+    "anthropic",
+    "kimi-coding",
+    "opencode",
+    "opencode-go",
+  ]),
   authPath: z.string().min(1),
 });
 
@@ -119,6 +125,7 @@ export const Account = z.discriminatedUnion("method", [
         runId,
         connection: PiConnection,
         deviceId: z.string(),
+        key: z.string().max(4096).optional(),
       }),
     }),
   }),

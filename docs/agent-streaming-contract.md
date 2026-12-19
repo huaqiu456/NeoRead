@@ -227,7 +227,7 @@ data: {"ok":true}
 | `codex`  | `codex app-server` 的 `item/agentMessage/delta`                                                    | `delta {text}`                     |
 | `claude` | Claude Code `stream-json` 的 `content_block_delta / text_delta`，启用 `--include-partial-messages` | `delta {text}`                     |
 | `kimi`   | Kimi Code ACP 的 `session/update / agent_message_chunk`                                            | `delta {text}`                     |
-| `opencode` | OpenCode CLI ACP 的 `session/update / agent_message_chunk`；独立适配器，不经过 Pi OAuth 连接      | `delta {text}`                     |
+| `opencode` | CLI 模式为 OpenCode ACP 的 `session/update / agent_message_chunk`；原生模式为 Pi SDK 的模型流事件      | `delta {text}`                     |
 | `api`    | Chat Completions SSE 中 choice 0 的 `delta.content`；`reasoning_content` 走独立思考通道            | `delta {text}`、`reasoning {text}` |
 
 前端无需解析上述 CLI 协议，也无需为不同 Agent 编写 SSE 分支。纯文字及带图片请求都使用相同事件结构。Codex 的完整消息事件仅用于补齐未发送后缀与一致性校验，不会重复发送已有内容。

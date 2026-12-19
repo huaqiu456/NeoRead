@@ -1187,6 +1187,13 @@ export const api = {
       `/api/documents/${encodeURIComponent(id)}/messages/${encodeURIComponent(message)}/sources/${encodeURIComponent(source)}`,
     ),
   providers: () => request<Provider[]>("/api/providers"),
+  setOpenCodeMode: (mode: "cli" | "native") =>
+    request<Provider>("/api/ai/opencode/mode", {
+      method: "PUT",
+      body: JSON.stringify({ mode }),
+    }),
+  installOpenCode: (signal?: AbortSignal) =>
+    request<Provider>("/api/ai/opencode/install", { method: "POST", signal }),
   disconnectPiProvider: (provider: string) =>
     request<void>(`/api/ai/auth/${encodeURIComponent(provider)}`, {
       method: "DELETE",
@@ -1199,6 +1206,7 @@ export const api = {
         | { type: "auth_url" | "device_code"; url: string; code?: string }
         | { type: "progress"; phase: "authorizing" | "exchanging" },
     ) => void,
+    credentials?: { key: string; plan: "go" | "zen" },
   ) => {
     const response = await diagnosticFetch(
       `/api/ai/auth/${encodeURIComponent(provider)}`,
@@ -1209,7 +1217,7 @@ export const api = {
           "Content-Type": "application/json",
           Accept: "application/x-ndjson",
         },
-        body: "{}",
+        body: JSON.stringify(credentials ?? {}),
         signal,
       },
     );

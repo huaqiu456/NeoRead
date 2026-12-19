@@ -304,6 +304,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/chat-sessions/{session}/runs/{run}/steer", s.steerSessionRun)
 	mux.HandleFunc("POST /api/chat-sessions/{session}/runs/{run}/approvals/{approval}", s.resolveApproval)
 	mux.HandleFunc("GET /api/providers", s.providers)
+	mux.HandleFunc("PUT /api/ai/opencode/mode", s.setOpenCodeMode)
+	mux.HandleFunc("POST /api/ai/opencode/install", s.installOpenCode)
 	mux.HandleFunc("POST /api/ai/auth/{provider}", s.loginPiProvider)
 	mux.HandleFunc("DELETE /api/ai/auth/{provider}", s.logoutPiProvider)
 	mux.HandleFunc("GET /api/documents/{id}/processing-usage", s.processingUsage)

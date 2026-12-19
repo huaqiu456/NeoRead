@@ -7,6 +7,7 @@ import (
 )
 
 type AgentModel struct {
+	nativeAPI       string
 	EffortInfo      *APIEffortInfo `json:"effortInfo,omitempty"`
 	ContextWindow   int            `json:"contextWindow,omitempty"`
 	MaxOutputTokens int            `json:"maxOutputTokens,omitempty"`

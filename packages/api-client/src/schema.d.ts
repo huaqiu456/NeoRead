@@ -3543,7 +3543,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Connect a built-in Pi provider with browser authorization or a device code. The NDJSON stream emits auth_url, device_code, progress (authorizing or exchanging), complete or error. Browser callbacks are handled by the SDK; complete confirms credentials were saved and activated. Failed upstream requests include optional upstreamStatus (HTTP 400-599) and upstreamErrorBody (the full response text) on the terminal error event. */
+        /** @description Connect a built-in Pi provider with browser authorization, a device code, or an API key for OpenCode native mode. The NDJSON stream emits auth_url, device_code, progress (authorizing or exchanging), complete or error. Browser callbacks are handled by the SDK; complete confirms credentials were saved and activated. Failed upstream requests include optional upstreamStatus (HTTP 400-599) and upstreamErrorBody (the full response text) on the terminal error event. */
         post: {
             parameters: {
                 query?: never;
@@ -3555,7 +3555,11 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        key?: string;
+                        /** @enum {string} */
+                        plan?: "go" | "zen";
+                    };
                 };
             };
             responses: {
@@ -3609,6 +3613,103 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/opencode/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Select local OpenCode CLI or native Pi SDK */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        mode: "cli" | "native";
+                    };
+                };
+            };
+            responses: {
+                /** @description Mode saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Provider"];
+                    };
+                };
+                /** @description Error */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/opencode/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Install the official OpenCode CLI using npm on this machine */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CLI installed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Provider"];
+                    };
+                };
+                /** @description Installation failure reason */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -8190,7 +8291,13 @@ export interface components {
             /** @description Whether the connection is configured. */
             installed: boolean;
             /** @enum {string} */
-            authMethod?: "oauth";
+            authMethod?: "oauth" | "api_key";
+            /** @enum {string} */
+            openCodeMode?: "cli" | "native";
+            /** @enum {string} */
+            openCodePlan?: "go" | "zen";
+            cliInstalled?: boolean;
+            nativeConnected?: boolean;
             authenticated: boolean;
             status: string;
         };

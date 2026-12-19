@@ -48,6 +48,7 @@ type Capability struct {
 }
 type AIConfig struct {
 	piConnections map[string]APIConnection
+	openCodeMode  string
 	WebSearch     *WebSearchConfig             `json:"webSearch,omitempty"`
 	Primary       string                       `json:"primary"`
 	Models        map[string]string            `json:"models"`
@@ -74,8 +75,9 @@ type AIConfig struct {
 	Capabilities      map[string]Capability `json:"capabilities"`
 }
 type savedConfig struct {
-	Config       AIConfig          `json:"config"`
-	Fingerprints map[string]string `json:"fingerprints"`
+	Config            AIConfig          `json:"config"`
+	OpenCodeSelection string            `json:"openCodeSelection,omitempty"`
+	Fingerprints      map[string]string `json:"fingerprints"`
 }
 type AIInput struct {
 	SourceOnly    bool
@@ -124,7 +126,7 @@ func (s *Server) readAIConfig() AIConfig {
 			connections[provider] = c
 		}
 	}
-	c := AIConfig{piConnections: connections, Models: map[string]string{}, Capabilities: map[string]Capability{}}
+	c := AIConfig{piConnections: connections, openCodeMode: s.openCodeMode(), Models: map[string]string{}, Capabilities: map[string]Capability{}}
 	b, err := os.ReadFile(filepath.Join(s.Store.Root, "ai-connections.json"))
 	if err != nil {
 		return c
@@ -135,6 +137,20 @@ func (s *Server) readAIConfig() AIConfig {
 	}
 	c = stored.Config
 	c.piConnections = connections
+	c.openCodeMode = s.openCodeMode()
+	previousSelection := stored.OpenCodeSelection
+	if previousSelection == "" {
+		previousSelection = "cli"
+	}
+	if previousSelection != openCodeSelection(c) {
+		for _, models := range []map[string]string{c.Models, c.TranslationModels, c.VisionModels} {
+			delete(models, "opencode")
+		}
+		for _, efforts := range []map[string]map[string]string{c.Efforts, c.TranslationEfforts, c.VisionEfforts} {
+			delete(efforts, "opencode")
+		}
+		delete(c.Capabilities, "opencode")
+	}
 	if c.Models == nil {
 		c.Models = map[string]string{}
 	}
@@ -162,7 +178,7 @@ func (s *Server) readAIConfig() AIConfig {
 	return c
 }
 func (s *Server) writeAIConfig(c AIConfig) error {
-	saved := savedConfig{Config: c, Fingerprints: map[string]string{}}
+	saved := savedConfig{Config: c, OpenCodeSelection: openCodeSelection(c), Fingerprints: map[string]string{}}
 	for k, v := range c.Capabilities {
 		saved.Fingerprints[k] = v.Fingerprint
 	}
@@ -206,7 +222,7 @@ func configPrint(c AIConfig, p string) string {
 	} else if p == "api" {
 		// Checked per model, never as a whole.
 		return ""
-	} else if p == "opencode" {
+	} else if p == "opencode" && c.openCodeMode != "native" {
 		// Opaque CLI identity: the executable path plus the selected model.
 		path, _ := openCodePath()
 		value = []string{"opencode-acp", path, c.Models[p], c.VisionModels[p]}
@@ -232,6 +248,9 @@ func piConnected(c AIConfig, p string) bool {
 	return ok
 }
 func piReady(c AIConfig, p string, vision bool) bool {
+	if p == "opencode" {
+		return capable(c, p, vision) && (c.openCodeMode != "native" || piConnected(c, p))
+	}
 	return piConnected(c, p) || capable(c, p, vision)
 }
 func capable(c AIConfig, p string, vision bool) bool {
@@ -374,6 +393,7 @@ func (s *Server) putAIConfig(w http.ResponseWriter, r *http.Request) {
 	defer s.configMu.Unlock()
 	old := s.readAIConfig()
 	c.piConnections = old.piConnections
+	c.openCodeMode = old.openCodeMode
 	if c.WebSearch == nil {
 		c.WebSearch = old.WebSearch
 	} else if err := mergeWebSearchConfig(c.WebSearch, old.WebSearch); err != nil {
@@ -597,7 +617,7 @@ func (s *Server) probeConnection(parent context.Context, c AIConfig, p string, i
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	var adapter Adapter = piProviderAdapter{s, p, c, taskChat}
-	if p == "opencode" {
+	if p == "opencode" && c.openCodeMode != "native" {
 		adapter = opencodeAdapter{s.Store.Root, c.Models[p]}
 	}
 	if model, ok := strings.CutPrefix(p, "api:"); ok {

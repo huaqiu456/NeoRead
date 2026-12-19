@@ -27,7 +27,7 @@ func (s *Server) modelCatalog(ctx context.Context, provider string) ([]AgentMode
 	if provider == "api" {
 		return s.apiAgentModels(ctx, s.aiConfig())
 	}
-	if provider == "opencode" {
+	if provider == "opencode" && s.openCodeMode() != "native" {
 		return s.cachedCatalog(ctx, "opencode", func(ctx context.Context) ([]AgentModel, error) {
 			return discoverOpenCodeModels(ctx, s.Store.Root)
 		})

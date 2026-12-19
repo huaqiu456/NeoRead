@@ -107,10 +107,15 @@ func (s *Server) taskGenerationService(config AIConfig, task modelTask) *Generat
 		g.translationInstructions = *config.TranslationPrompt
 	}
 	for p := range piProviders {
+		if p == "opencode" && config.openCodeMode != "native" {
+			continue
+		}
 		g.connections[p] = generationConnection{piProviderAdapter{s, p, config, task}, piReady(config, p, false), piReady(config, p, true), true}
 	}
 	g.recheck = s.recheckAfterFailure
-	g.connections["opencode"] = generationConnection{opencodeAdapter{s.Store.Root, config.Models["opencode"]}, capable(config, "opencode", false), capable(config, "opencode", true), true}
+	if config.openCodeMode != "native" {
+		g.connections["opencode"] = generationConnection{opencodeAdapter{s.Store.Root, config.Models["opencode"]}, capable(config, "opencode", false), capable(config, "opencode", true), true}
+	}
 	g.connections["api"] = generationConnection{s.apiAgentAdapter(config, task), apiCapable(config, task, false), apiCapable(config, task, true), true}
 	g.connections["text-api"] = generationConnection{piFallbackAdapter{s, config.TextAPI, task}, capable(config, "text-api", false), false, true}
 	g.connections["image-api"] = generationConnection{piFallbackAdapter{s, config.ImageAPI, task}, capable(config, "image-api", false), capable(config, "image-api", true), true}

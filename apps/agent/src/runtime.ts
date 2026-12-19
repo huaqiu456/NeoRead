@@ -1,7 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { join } from "node:path";
 import { RunDiagnostics } from "./run-diagnostics";
-import { connectionRuntime } from "./connections";
+import {
+  connectionRuntime,
+  connectionCredentialType,
+  isOpenCodeConnection,
+} from "./connections";
 import type {
   AgentSession,
   ExtensionFactory,
@@ -192,17 +196,21 @@ export async function runTranslation(
   const { model, connection } = input;
   signal.throwIfAborted();
   let auth: AuthResult;
+  let streams = nativeApi(model.api);
   if (connection) {
     const { runtime, provider } = await connectionRuntime(connection, signal);
     if (
       !(await runtime.listCredentials({ signal })).some(
-        (c) => c.providerId === provider.id && c.type === "oauth",
+        (c) =>
+          c.providerId === provider.id &&
+          c.type === connectionCredentialType(connection),
       )
     )
       throw new Error("请先连接模型服务");
     const resolution = await runtime.getAuth(model, { signal });
     if (!resolution) throw new Error("请重新连接模型服务");
     auth = resolution;
+    if (isOpenCodeConnection(connection)) streams = provider;
   } else auth = { auth: { apiKey: input.key || "neoread-keyless" } };
   signal.throwIfAborted();
   const state: StreamObservation = { diagnostics };
@@ -219,7 +227,11 @@ export async function runTranslation(
       },
     ],
   });
-  const stream = nativeApi(model.api).streamSimple(model, context, {
+  const stream = streams.streamSimple(model, context, {
+    ...(isOpenCodeConnection(connection) && {
+      sessionId: input.runId,
+      reasoning: input.effort === "off" ? undefined : input.effort,
+    }),
     apiKey: auth.auth.apiKey,
     headers: auth.auth.headers,
     env: auth.env,
@@ -807,13 +819,19 @@ async function createState(
     current.signal.throwIfAborted();
     return current;
   };
-  const native = nativeApi(model.api);
+  const native =
+    isOpenCodeConnection(input.connection) && connected
+      ? connected.provider
+      : nativeApi(model.api);
   // SDK 在自己的重试/压缩循环中发起下一次请求；只在请求边界等待宿主持久化。
   const withCheckpoint = <T extends StreamOptions>(
     current: RunBinding,
     options?: T,
   ) => ({
     ...options,
+    ...(isOpenCodeConnection(input.connection) && {
+      sessionId: options?.sessionId ?? current.input.runId,
+    }),
     ...(model.api === "openai-responses" && { maxRetries: 0 }),
     onProviderStreamEvent: async (event: unknown, currentModel: Model<Api>) => {
       observeProvider(current, model.api, event);
@@ -860,7 +878,9 @@ async function createState(
     connected &&
     !(await modelRuntime.listCredentials({ signal })).some(
       (credential) =>
-        credential.providerId === model.provider && credential.type === "oauth",
+        credential.providerId === model.provider &&
+        input.connection &&
+        credential.type === connectionCredentialType(input.connection),
     )
   ) {
     throw new Error("请先连接模型服务");

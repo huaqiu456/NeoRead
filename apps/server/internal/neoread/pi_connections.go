@@ -28,9 +28,10 @@ type piProviderSpec struct {
 var piProviderOrder = []string{"codex", "claude", "kimi"}
 
 var piProviders = map[string]piProviderSpec{
-	"codex":  {"openai", "https://api.openai.com/v1", "responses"},
-	"claude": {"anthropic", "https://api.anthropic.com/v1", "anthropic"},
-	"kimi":   {"kimi-coding", "https://api.kimi.com/coding/v1", "openai"},
+	"codex":    {"openai", "https://api.openai.com/v1", "responses"},
+	"claude":   {"anthropic", "https://api.anthropic.com/v1", "anthropic"},
+	"kimi":     {"kimi-coding", "https://api.kimi.com/coding/v1", "openai"},
+	"opencode": {"opencode", "https://opencode.ai/inference", "openai"},
 }
 
 // The former API-key cards used Pi's per-provider files. Only an active
@@ -124,6 +125,13 @@ func (s *Server) piAuthDir(provider string) string {
 }
 
 func (s *Server) piAPIConnection(provider string) (APIConnection, bool) {
+	if provider == "opencode" && s.openCodeMode() != "native" {
+		return APIConnection{}, false
+	}
+	return s.storedPiConnection(provider)
+}
+
+func (s *Server) storedPiConnection(provider string) (APIConnection, bool) {
 	spec, ok := piProviders[provider]
 	if !ok {
 		return APIConnection{}, false
@@ -132,6 +140,16 @@ func (s *Server) piAPIConnection(provider string) (APIConnection, bool) {
 	rev, err := os.ReadFile(filepath.Join(dir, "active"))
 	if err != nil || !chatMessageIDPattern.Match(rev) {
 		return APIConnection{}, false
+	}
+	if provider == "opencode" {
+		plan, err := os.ReadFile(filepath.Join(dir, string(rev), "plan"))
+		if err != nil {
+			return APIConnection{}, false
+		}
+		spec, ok = openCodeSpec(string(plan))
+		if !ok {
+			return APIConnection{}, false
+		}
 	}
 	path := filepath.Join(dir, string(rev), "auth.json")
 	if _, err := os.Stat(path); err != nil {
@@ -168,12 +186,24 @@ func (s *Server) loginPiProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Key string `json:"key,omitempty"`
+		Key  string `json:"key,omitempty"`
+		Plan string `json:"plan,omitempty"`
 	}
 	if !decode(w, r, &body) {
 		return
 	}
-	if strings.TrimSpace(body.Key) != "" {
+	if provider == "opencode" {
+		if s.openCodeMode() != "native" {
+			fail(w, 409, "请先选择原生接入")
+			return
+		}
+		spec, ok = openCodeSpec(body.Plan)
+		body.Key = strings.TrimSpace(body.Key)
+		if !ok || body.Key == "" || len(body.Key) > 4096 || strings.ContainsAny(body.Key, "\r\n\x00") {
+			fail(w, 400, "请选择 OpenCode 服务并填写有效 API Key")
+			return
+		}
+	} else if strings.TrimSpace(body.Key) != "" || body.Plan != "" {
 		fail(w, 400, "认证参数无效")
 		return
 	}
@@ -185,6 +215,10 @@ func (s *Server) loginPiProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.piLogins.Delete(provider)
+	if provider == "opencode" && s.openCodeMode() != "native" {
+		fail(w, 409, "请先选择原生接入")
+		return
+	}
 
 	started := time.Now()
 	runID := id()
@@ -201,6 +235,12 @@ func (s *Server) loginPiProvider(w http.ResponseWriter, r *http.Request) {
 			_ = os.RemoveAll(newDir)
 		}
 	}()
+	if provider == "opencode" {
+		if err := atomicFile(filepath.Join(newDir, "plan"), []byte(body.Plan)); err != nil {
+			fail(w, 500, "无法保存 OpenCode 服务")
+			return
+		}
+	}
 	deviceID, err := s.piDeviceID()
 	if err != nil {
 		fail(w, 500, "无法保存设备标识")
@@ -221,7 +261,7 @@ func (s *Server) loginPiProvider(w http.ResponseWriter, r *http.Request) {
 	var failure piLoginFailure
 	callbackStage := ""
 	_, err = runPiOperation(ctx, s.Store.Root, "login", runID, map[string]any{
-		"runId": runID, "connection": connection, "deviceId": deviceID,
+		"runId": runID, "connection": connection, "deviceId": deviceID, "key": body.Key,
 	}, false, func(e piEvent) error {
 		switch e.Type {
 		case "diagnostic":
@@ -274,7 +314,7 @@ func (s *Server) loginPiProvider(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		s.configMu.Lock()
-		old, hadOld := s.piAPIConnection(provider)
+		old, hadOld := s.storedPiConnection(provider)
 		if saveErr := atomicFile(filepath.Join(dir, "active"), []byte(runID)); saveErr != nil {
 			err = generationError(ErrorSave, "无法激活本地授权凭据")
 		}
@@ -345,7 +385,7 @@ func (s *Server) logoutPiProvider(w http.ResponseWriter, r *http.Request) {
 	defer s.piLogins.Delete(provider)
 	s.configMu.Lock()
 	defer s.configMu.Unlock()
-	old, ok := s.piAPIConnection(provider)
+	old, ok := s.storedPiConnection(provider)
 	if err := os.Remove(filepath.Join(s.piAuthDir(provider), "active")); err != nil && !errors.Is(err, os.ErrNotExist) {
 		fail(w, 500, "无法断开模型连接")
 		return
@@ -368,6 +408,7 @@ func (s *Server) piModelCatalog(ctx context.Context, c APIConnection, provider s
 		models := make([]AgentModel, 0, len(result.Models))
 		for _, entry := range result.Models {
 			entry.AgentModel.SupportedEfforts = entry.Efforts
+			entry.AgentModel.nativeAPI = entry.API
 			models = append(models, entry.AgentModel)
 		}
 		return taskRecommendations(provider, models), nil
@@ -405,6 +446,13 @@ func (a piProviderAdapter) resolve(ctx context.Context, vision bool) (APIConnect
 	}
 	for _, model := range models {
 		if model.ID == selected {
+			if a.provider == "opencode" {
+				base, protocol, ok := openCodeEndpoint(c.pi.Provider, model.nativeAPI)
+				if !ok {
+					return c, completionRequest{}, generationError(ErrorModel, "OpenCode 模型协议不支持")
+				}
+				c.URL, c.Protocol = base, protocol
+			}
 			effort := efforts[selected]
 			if effort == "" {
 				effort = "medium"

@@ -1,6 +1,8 @@
 import {
   authOrigin,
   connectionModels,
+  connectionProvider,
+  isOpenCodeConnection,
   loginConnection,
   type PiConnection,
 } from "./connections";
@@ -66,7 +68,12 @@ if (work) process.stdout.write = process.stderr.write.bind(process.stderr);
 
 function runAccountOperation(
   operationType: "login" | "catalog" | "quota",
-  input: { runId: string; connection: PiConnection; deviceId: string },
+  input: {
+    runId: string;
+    connection: PiConnection;
+    deviceId: string;
+    key?: string;
+  },
   signal: AbortSignal,
   send: Send,
 ) {
@@ -107,6 +114,7 @@ function runAccountOperation(
               if (event.type === "progress") phase = event.phase;
               send(event);
             }),
+            input.key,
           ).then(() => ({}));
   const finish = (event: Record<string, unknown>, exitCode: 0 | 1) => {
     diagnostics?.close();
@@ -179,7 +187,10 @@ function startAgent(
       headers.delete("x-goog-api-key");
     }
     let body = init?.body;
-    if (input.payload && typeof body === "string") {
+    if (
+      (input.payload || isOpenCodeConnection(input.connection)) &&
+      typeof body === "string"
+    ) {
       const payload = JSON.parse(body);
       if (cwd && typeof payload.instructions === "string")
         payload.instructions = payload.instructions.replace(cwd, "").trimEnd();
@@ -207,34 +218,36 @@ function startAgent(
             part.text = part.text.replace(cwd, "").trimEnd();
         }
       }
-      for (const field of [
-        "reasoning_effort",
-        "reasoning",
-        "thinking",
-        "output_config",
-        "reasoning_split",
-        "max_tokens",
-        "max_completion_tokens",
-        "max_output_tokens",
-      ])
-        delete payload[field];
-      if (input.model.api === "google-generative-ai") {
-        const generationConfig =
-          payload.generationConfig &&
-          typeof payload.generationConfig === "object"
-            ? payload.generationConfig
-            : {};
-        delete generationConfig.thinkingConfig;
-        delete generationConfig.maxOutputTokens;
-        Object.assign(payload, input.payload);
-        const overrides = input.payload.generationConfig;
-        if (overrides && typeof overrides === "object")
-          Object.assign(generationConfig, overrides);
-        if (Object.keys(generationConfig).length > 0)
-          payload.generationConfig = generationConfig;
-        else delete payload.generationConfig;
-      } else {
-        Object.assign(payload, input.payload);
+      if (input.payload) {
+        for (const field of [
+          "reasoning_effort",
+          "reasoning",
+          "thinking",
+          "output_config",
+          "reasoning_split",
+          "max_tokens",
+          "max_completion_tokens",
+          "max_output_tokens",
+        ])
+          delete payload[field];
+        if (input.model.api === "google-generative-ai") {
+          const generationConfig =
+            payload.generationConfig &&
+            typeof payload.generationConfig === "object"
+              ? payload.generationConfig
+              : {};
+          delete generationConfig.thinkingConfig;
+          delete generationConfig.maxOutputTokens;
+          Object.assign(payload, input.payload);
+          const overrides = input.payload.generationConfig;
+          if (overrides && typeof overrides === "object")
+            Object.assign(generationConfig, overrides);
+          if (Object.keys(generationConfig).length > 0)
+            payload.generationConfig = generationConfig;
+          else delete payload.generationConfig;
+        } else {
+          Object.assign(payload, input.payload);
+        }
       }
       if (
         !input.connection &&
@@ -367,7 +380,11 @@ function startAgent(
         errorCode,
         diagnostics: diagnostics.snapshot(),
         canContinue: error instanceof AgentRunError && error.canContinue,
-        message: input.key ? text.split(input.key).join("[redacted]") : text,
+        message: isOpenCodeConnection(input.connection)
+          ? "OpenCode 模型请求未完成，请检查 API Key、模型或额度"
+          : input.key
+            ? text.split(input.key).join("[redacted]")
+            : text,
       };
     } finally {
       // Late callbacks must neither retain credentials nor use the next run's transport.
@@ -536,6 +553,22 @@ lines.on("line", (line) => {
     process.stdout.write = process.stderr.write.bind(process.stderr);
   if (!channel.prepare()) return;
   try {
+    if (input.connection && isOpenCodeConnection(input.connection)) {
+      const model = connectionProvider(input.connection)
+        .getModels()
+        .find(
+          (model) =>
+            model.id === input.model.id &&
+            model.api === input.model.api &&
+            (model.cost.input > 0 || model.cost.output > 0),
+        );
+      if (!model) return fail("unsupported_model");
+      input.model = {
+        ...model,
+        api: input.model.api,
+        baseUrl: input.model.baseUrl,
+      };
+    }
     active.set(
       m.id,
       startAgent(input, workDir, channel, (event) => {

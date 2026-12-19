@@ -45,7 +45,7 @@ func openCodePath() (string, error) {
 	return path, nil
 }
 
-// The only arguments passed here are NeoRead's fixed ACP and models commands.
+// The only arguments passed here are NeoRead's fixed ACP, models and version commands.
 func openCodeCommand(ctx context.Context, action string) *exec.Cmd {
 	path, err := openCodePath()
 	if err != nil {

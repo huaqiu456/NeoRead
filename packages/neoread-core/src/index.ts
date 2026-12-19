@@ -783,7 +783,11 @@ export function locationLabel(location?: DocumentLocation): string {
     : `章节进度 ${Math.round((location.progression ?? 0) * 100)}%`;
 }
 export interface Provider {
-  authMethod?: "oauth";
+  authMethod?: "oauth" | "api_key";
+  openCodeMode?: "cli" | "native";
+  openCodePlan?: "go" | "zen";
+  cliInstalled?: boolean;
+  nativeConnected?: boolean;
   id: "codex" | "claude" | "kimi" | "opencode" | "api";
   installed: boolean;
   authenticated: boolean;

@@ -10,11 +10,15 @@ import (
 )
 
 type Provider struct {
-	AuthMethod    string `json:"authMethod,omitempty"`
-	ID            string `json:"id"`
-	Installed     bool   `json:"installed"`
-	Authenticated bool   `json:"authenticated"`
-	Status        string `json:"status"`
+	AuthMethod      string `json:"authMethod,omitempty"`
+	ID              string `json:"id"`
+	Installed       bool   `json:"installed"`
+	Authenticated   bool   `json:"authenticated"`
+	Status          string `json:"status"`
+	OpenCodeMode    string `json:"openCodeMode,omitempty"`
+	OpenCodePlan    string `json:"openCodePlan,omitempty"`
+	CLIInstalled    *bool  `json:"cliInstalled,omitempty"`
+	NativeConnected *bool  `json:"nativeConnected,omitempty"`
 }
 
 func (s *Server) providers(w http.ResponseWriter, r *http.Request) {
@@ -28,19 +32,35 @@ func (s *Server) providers(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, Provider{ID: name, AuthMethod: "oauth", Installed: connected, Authenticated: connected, Status: status})
 	}
-	respond(w, 200, append(out, openCodeProvider(config), apiProvider(config.API)))
+	respond(w, 200, append(out, s.openCodeProvider(config), apiProvider(config.API)))
 }
 
 // OpenCode uses its own CLI login; NeoRead only checks that the CLI exists.
 // Capability probes decide whether the account is actually usable.
-func openCodeProvider(config AIConfig) Provider {
+func (s *Server) openCodeProvider(config AIConfig) Provider {
 	_, err := openCodePath()
 	installed := err == nil
 	status := "未安装"
 	if installed {
 		status = "请测试可用性"
 	}
-	return Provider{ID: "opencode", Installed: installed, Authenticated: installed && capable(config, "opencode", false), Status: status}
+	native, connected := s.storedPiConnection("opencode")
+	mode, plan := s.openCodeMode(), ""
+	if connected {
+		plan = "zen"
+		if native.pi.Provider == "opencode-go" {
+			plan = "go"
+		}
+	}
+	p := Provider{ID: "opencode", Installed: installed, Authenticated: installed && capable(config, "opencode", false), Status: status, OpenCodeMode: mode, OpenCodePlan: plan, CLIInstalled: &installed, NativeConnected: &connected}
+	if mode == "native" {
+		p.AuthMethod, p.Installed, p.Authenticated = "api_key", connected, connected && capable(config, "opencode", false)
+		p.Status = "未连接"
+		if connected {
+			p.Status = "请测试可用性"
+		}
+	}
+	return p
 }
 
 // The API agent has nothing to install; a saved endpoint counts as installed
